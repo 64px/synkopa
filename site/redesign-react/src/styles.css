@@ -160,7 +160,12 @@ code { font-family: var(--mono); }
 .beat-section { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(0, 3fr); gap: 32px; align-items: center; padding: 28px 0 56px; }
 .beat-copy .label { font: 500 12px/1.4 var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 6px; }
 .beat-copy h3 { font-size: clamp(20px, 2vw, 28px); }
-.beat-copy p:not(.label) { font-size: 13px; color: var(--muted); margin-top: 5px; }
+.beat-showcase { min-width: 0; }
+.beat-track { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 8px; }
+.beat-track-title, .beat-track select { font-size: 15px; font-weight: 650; color: var(--ink); }
+.beat-track select { max-width: 100%; min-height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 3px 8px; }
+.beat-track-credit, .beat-error { font-size: 13px; color: var(--muted); }
+.beat-error { margin-top: 6px; }
 .beat-player { display: grid; grid-template-columns: 46px minmax(0, 1fr) 36px; grid-template-rows: 54px auto; column-gap: 18px; row-gap: 3px; align-items: center; background: var(--surface); padding: 16px 20px; border-radius: 10px; min-width: 0; }
 .beat-player > .beat-play { grid-column: 1; grid-row: 1; border-radius: 50%; width: 46px; height: 46px; background: var(--ink); color: var(--bg); }
 .beat-player > .wave-seek { grid-column: 2; grid-row: 1; position: relative; height: 54px; min-width: 0; }
