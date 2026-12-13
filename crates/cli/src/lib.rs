@@ -27,6 +27,8 @@ FOR SCRIPTS AND AGENTS
   3 refused ("CODE: message", e.g. BAD_OPS, REVISION_CONFLICT, NEEDS_APP, FILE_OPEN).
   Read `context` first, then `schema` (ops for `apply`) and `catalog` (effect params, presets).
   Units: time in beats (a bar is the signature's length where it plays, 4 beats in 4/4), note step/len in 16ths, vol 0.7937 = 0 dB, clip gain dB, pan -1..1.
+  Tracks: --track N counts from 1, as the Playlist names them (Track 1 = 1, context tracks[].number);
+  a clip's `track` in JSON (ops, context --full) is the 0-based index (context tracks[].index).
   New ids: count up from context.nextId. One `apply` batch is atomic: prefer it for related edits.
   Check a result without listening: `render --out x.wav` returns peak/RMS/crest/clipping per file.
   On a file, play/stop/undo/redo/auditions are refused (NEEDS_APP); edits to a file the app has
@@ -421,6 +423,15 @@ impl Args {
     }
     fn need(&self, k: &str) -> Result<&str, String> {
         self.get(k).ok_or_else(|| format!("missing --{k}"))
+    }
+    /// `--track N` is the track as the Playlist numbers it (Track 1 = 1); the engine,
+    /// its ops and `context` index tracks from 0, so this returns N − 1 (#580).
+    fn track(&self) -> Result<Option<u64>, String> {
+        let Some(v) = self.get("track") else { return Ok(None) };
+        match v.parse::<u64>() {
+            Ok(n) if n >= 1 => Ok(Some(n - 1)),
+            _ => Err(format!("--track is the track number as the Playlist shows it (Track 1 = 1), got {v}")),
+        }
     }
 }
 
@@ -993,7 +1004,7 @@ fn run(cx: &Cx, cmd: &str, a: &Args) -> Result<Value, Fail> {
                 cx,
                 a,
                 "import",
-                json!({"paths": files, "track": a.num("track").map_err(u)?, "beat": a.num("beat").map_err(u)?, "fit": a.has("fit")}),
+                json!({"paths": files, "track": a.track().map_err(u)?, "beat": a.num("beat").map_err(u)?, "fit": a.has("fit")}),
             )
         }
         "channels" => {
@@ -1274,10 +1285,9 @@ fn run(cx: &Cx, cmd: &str, a: &Args) -> Result<Value, Fail> {
             }
             None => send(cx, a, "stems_model", json!({})),
         },
-        "takes" => send(cx, a, "takes", json!({"track": a.num("track").map_err(u)?.ok_or_else(|| u("missing --track".into()))? as u64})),
+        "takes" => send(cx, a, "takes", json!({"track": a.track().map_err(u)?.ok_or_else(|| u("missing --track".into()))?})),
         "comp" => {
-            let mut args =
-                json!({"track": a.num("track").map_err(u)?.map(|v| v as u64), "clip": a.num("clip").map_err(u)?.map(|v| v as u64)});
+            let mut args = json!({"track": a.track().map_err(u)?, "clip": a.num("clip").map_err(u)?.map(|v| v as u64)});
             if args["track"].is_null() && args["clip"].is_null() {
                 return Err(u("comp needs --track N (or --clip ID)".into()));
             }
@@ -1456,7 +1466,7 @@ fn run(cx: &Cx, cmd: &str, a: &Args) -> Result<Value, Fail> {
             let ctx = send(cx, a, "context", json!({}))?;
             let next = ctx.get("nextId").and_then(Value::as_u64).ok_or_else(|| u("no nextId in context".into()))?;
             let (auto_id, clip_id) = (next, next + 1);
-            let track = a.num("track").map_err(u)?.unwrap_or(0.0) as u64;
+            let track = a.track().map_err(u)?.unwrap_or(0);
             let name = a.get("name").unwrap_or("Automation").to_string();
             let len = points.iter().filter_map(|p| p["t"].as_f64()).fold(1.0, f64::max) + 1.0;
             send(
@@ -1769,7 +1779,7 @@ fn midi(cx: &Cx, a: &Args) -> Result<Value, Fail> {
             if let Some(b) = a.num("beat").map_err(u)? {
                 args["beat"] = json!(b);
             }
-            if let Some(t) = a.num("track").map_err(u)? {
+            if let Some(t) = a.track().map_err(u)? {
                 args["track"] = json!(t);
             }
             if let Some(pat) = a.num("pattern").map_err(u)? {
@@ -1809,7 +1819,7 @@ fn musicxml(cx: &Cx, a: &Args) -> Result<Value, Fail> {
             if let Some(b) = a.num("beat").map_err(u)? {
                 args["beat"] = json!(b);
             }
-            if let Some(t) = a.num("track").map_err(u)? {
+            if let Some(t) = a.track().map_err(u)? {
                 args["track"] = json!(t);
             }
             if let Some(pat) = a.num("pattern").map_err(u)? {

@@ -56,7 +56,7 @@ How to work:
 3. Edit with synkopa_run (one command), synkopa_apply (several ops as one atomic undo step) or synkopa_script (several commands, one load and one save on a file).
 4. Check the result without speakers: synkopa_run [\"render\", \"--out\", \"/abs/check.wav\"] bounces offline and returns peak, RMS, loudness and clipping.
 
-Units: Playlist time in beats (4 = one bar); pattern step and len in sixteenths; track and insert vol is a fader position (0.7937 = 0 dB); clip gain in dB; pan -1..1. New ids count up from context.nextId.
+Units: Playlist time in beats (4 = one bar); pattern step and len in sixteenths; track and insert vol is a fader position (0.7937 = 0 dB); clip gain in dB; pan -1..1. A --track N option counts from 1 like the Playlist (Track 1 = 1, context tracks[].number); a clip's track in JSON and ops is the 0-based index (tracks[].index). New ids count up from context.nextId.
 
 Errors read `CODE: message`. REVISION_CONFLICT: the musician changed the project meanwhile, read it again and decide; do not retry blindly. NEEDS_APP: play, stop, undo, redo and auditions need the running app. FILE_OPEN: that file is open in the app; drop `project` and edit it there. Paths are resolved against this server's working folder: pass absolute paths.";
 

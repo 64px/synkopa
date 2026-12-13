@@ -4,6 +4,12 @@ What changed in each release of Synkopa (called WAVE up to 0.9.21). The newest v
 shown in the app after an update and is published as the release notes (see
 `docs/releasing.md`). Write for musicians: what you can do now, not how it works inside.
 
+## Unreleased
+
+### Changed
+
+- Command line: `--track N` now counts tracks the way the Playlist names them, so `synkopa import loop.wav --track 1` lands on Track 1 (it used to land on Track 2). This applies to `import`, `midi import`, `musicxml import`, `takes`, `comp` and `auto-add`; `--track 0` is now refused. Scripts that passed the old 0-based number need 1 added. `synkopa context` lists each track's `number` next to its `index`; a clip's `track` in project JSON and in `apply` ops still counts from 0.
+
 ## 0.9.56 — 2026-12-12
 
 ### Fixed

@@ -179,7 +179,7 @@ steps is read once.
 | command | what you get |
 | --- | --- |
 | `synkopa status` | transport, revision, file, audio device, CLI path |
-| `synkopa context` | summary: tracks (index, insert, volume, clip count), inserts with effects and parameters, patterns, channels, sources, markers, `nextId` |
+| `synkopa context` | summary: tracks (`number` as the Playlist shows it and the 0-based `index`, insert, volume, clip count), inserts with effects and parameters, patterns, channels, sources, markers, `nextId` |
 | `synkopa markers` | the Playlist markers in song order: id, name, `at` (beats) and `bar` (1-based; 9.5 = the middle of bar 9) |
 | `synkopa channels` | the Channel Rack: id, name, `sample` (+ source and sampler settings)/`synth` (+ preset)/`keys`, volume, pan, mute/solo, mixer insert (`null` = the clip's track), root key, note count |
 | `synkopa pattern [--id N]` | a pattern as one step string per channel (`x` full velocity, `1`–`9` = 10–90 %, `.` empty, a space every beat) plus `notes` for melodic rows, bars, minimum bars, swing % |
@@ -213,7 +213,7 @@ synkopa sidechain --fx 1204 --from 1                        # this compressor (o
 synkopa sidechain --from 1 --to 3 --label "Duck the bass"   # names the undo step (defaults to "Sidechain")
 synkopa set-param --fx 1203 --param mix --value 30
 synkopa preset --fx 1203 --index 4
-synkopa import kick.wav loop.wav --track 3 --beat 16
+synkopa import kick.wav loop.wav --track 3 --beat 16       # Track 3 in the Playlist, from beat 16
 synkopa missing                                          # sources whose audio file is missing (they play silence)
 synkopa relink --folder D:/Backup/Samples                # find them there by name; relinks unambiguous matches of the same length
 synkopa relink --source 1010 --path D:/new/pad.wav       # point one source at another file (one undo step)
@@ -249,7 +249,8 @@ Every note names its channel with `ch` (see `synkopa channels`).
 Units: playlist time in **beats**; pattern `step`/`len` in **sixteenths**;
 fades in seconds; track/insert `vol` is a fader position, gain = 2·vol³
 (0.7937 = 0 dB, 1.0 = +6 dB — not linear); a clip's `track` is the 0-based
-**lane index**, not the track id; clip `gain` in dB; audio clip `pitch` in
+**lane index**, not the track id, while the `--track N` option counts from 1 like
+the Playlist (Track 1 = `--track 1` = `"track": 0`); clip `gain` in dB; audio clip `pitch` in
 semitones (±12, cents as the fraction; the length stays) and `stretch` 0.25–4;
 pan −1..1. New ids: start at `context.nextId`.
 

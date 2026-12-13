@@ -2045,7 +2045,7 @@ pub fn context(app: &dyn Host, full: bool) -> Value {
         "songEndBeat": p.song_end(),
         "transport": st.transport,
         "tracks": p.tracks.iter().enumerate().map(|(i, t)| json!({
-            "index": i, "id": t.id, "name": t.name, "insert": t.insert, "volume": db(t.vol),
+            "index": i, "number": i + 1, "id": t.id, "name": t.name, "insert": t.insert, "volume": db(t.vol),
             "muted": t.muted, "solo": t.solo, "armed": t.arm,
             "clips": p.clips.iter().filter(|c| c.track as usize == i).count(),
             "takes": p.clips.iter().filter(|c| c.track as usize == i && c.kind == wave_engine::ClipKind::Comp).filter_map(|c| p.comp(c.source)).map(|cp| cp.takes.len()).sum::<usize>(),

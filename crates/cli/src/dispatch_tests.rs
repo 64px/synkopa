@@ -269,18 +269,18 @@ fn variation_forwards_selection_model_and_device() {
 fn takes_and_comp_demand_a_track_or_a_clip() {
     let (c, v) = sent_for(&["takes", "--track", "2"]);
     assert_eq!(c, "takes");
-    assert_eq!(v, json!({ "track": 2 }));
+    assert_eq!(v, json!({ "track": 1 }));
     assert_eq!(usage_of(&["takes"]), "missing --track");
     let (c, v) = sent_for(&["comp", "--track", "1", "--take", "5", "--xfade", "40", "--remove-unused"]);
     assert_eq!(c, "comp");
-    assert_eq!(v, json!({ "track": 1, "clip": null, "take": 5, "xfadeMs": 40.0, "removeUnused": true }));
+    assert_eq!(v, json!({ "track": 0, "clip": null, "take": 5, "xfadeMs": 40.0, "removeUnused": true }));
     let (c, v) = sent_for(&["comp", "--clip", "9", "--set", r#"[{"take":1,"from":0,"to":2}]"#]);
     assert_eq!(c, "comp");
     assert_eq!(v["clip"], json!(9));
     assert_eq!(v["regions"], json!([{ "take": 1, "from": 0, "to": 2 }]));
     let (c, v) = sent_for(&["comp", "--track", "1", "--flatten"]);
     assert_eq!(c, "flatten_comp");
-    assert_eq!(v["track"], json!(1));
+    assert_eq!(v["track"], json!(0));
     // audition off arrives as an explicit null take
     let (c, v) = sent_for(&["comp", "--track", "1", "--audition", "off"]);
     assert_eq!(c, "comp_audition");
@@ -436,7 +436,7 @@ fn auto_add_builds_the_envelope_and_its_clip_from_the_context() {
     let clip = &v["ops"][1]["clips"][0];
     assert_eq!(
         (clip["id"].clone(), clip["kind"].clone(), clip["ref"].clone(), clip["track"].clone()),
-        (json!(8), json!("auto"), json!(7), json!(1))
+        (json!(8), json!("auto"), json!(7), json!(0))
     );
 
     // --value without points: one point at t 0
@@ -483,4 +483,22 @@ fn voice_bank_install_takes_the_bank_name_positionally() {
     assert_eq!(c, "voice_banks");
     let (c, _) = sent_for(&["voice-bank", "--g2p"]);
     assert_eq!(c, "voice_g2p_install");
+}
+
+/// `--track N` is the Playlist's Track N (#580): every command that takes it sends index N − 1,
+/// and 0, negatives and fractions are refused instead of landing on a neighbouring track.
+#[test]
+fn track_option_counts_from_one_like_the_playlist() {
+    let (c, v) = sent_for(&["import", "loop.wav", "--track", "1", "--beat", "8"]);
+    assert_eq!(c, "import");
+    assert_eq!((v["track"].clone(), v["beat"].clone()), (json!(0), json!(8.0)));
+    let (_, v) = sent_for(&["import", "loop.wav"]);
+    assert_eq!(v["track"], Value::Null);
+    assert_eq!(sent_for(&["takes", "--track", "30"]).1, json!({ "track": 29 }));
+    assert_eq!(sent_for(&["midi", "import", "song.mid", "--track", "3"]).1["track"], json!(2));
+    assert_eq!(sent_for(&["musicxml", "import", "song.musicxml", "--track", "3"]).1["track"], json!(2));
+    for bad in ["0", "-1", "1.5", "two"] {
+        assert!(usage_of(&["takes", "--track", bad]).contains("Track 1 = 1"), "--track {bad}");
+        assert!(usage_of(&["import", "a.wav", "--track", bad]).contains("Track 1 = 1"), "--track {bad}");
+    }
 }

@@ -87,7 +87,8 @@ beat. `--steps` writes triggers (drums); `--notes` writes held notes (bass, chor
 - **Mix**: `add-fx --insert ID --type eq|comp|reverb|… [--preset N]`, `set-param --fx ID --param
   NAME --value V`, `route --from ID --to ID`, `sidechain --from KICK --to BASS`, `mix` (finds
   inserts that mask each other) and `mix fix N`.
-- **Audio**: `import file.wav --track N --beat B`, `analyze --clip ID` (tempo and key),
+- **Audio**: `import file.wav --track N --beat B` (`--track` counts from 1 like the Playlist;
+  a clip's `track` in JSON counts from 0), `analyze --clip ID` (tempo and key),
   `stems --clip ID`, `chords --clip ID --to-pattern`, `audio-to-midi --clip ID`.
 - **Vocals**: `auto-vocal --clip ID [--beat-clip ID]` builds a tuned chain; `pitch inspect`,
   `pitch suggest` and `pitch edit` work note by note. `--plan` and `suggest` change nothing: read
