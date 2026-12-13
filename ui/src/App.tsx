@@ -1,6 +1,7 @@
 import { SelectPopup } from './ui/SelectPopup';
 import { askChatGPT } from './views/Ask';
 import { t as tl } from './lib/i18n';
+import { DemoBanner } from './views/DemoBanner';
 import { closeNotebook, NB } from './state/notebook';
 import { ConfirmDialog } from './ui/Confirm';
 import { modalOpen, modalOwnsKey } from './ui/modal';
@@ -459,6 +460,7 @@ export function App() {
       <Show when={G.open}>
         <Show when={G.stage} fallback={<GuidePicker />}><GuideShell /></Show>
       </Show>
+      <DemoBanner />
       <Show when={!guiding()}>
       <Toolbar />
       <div class="stage">

@@ -1,0 +1,68 @@
+name: Browser demo
+
+# Builds the UI as the public browser demo (VITE_SYNKOPA_DEMO=1: the in-browser mock backend
+# with the DEMO notice) and deploys it to the demo VPS over SSH. Secrets:
+#   DEMO_SSH_KEY          private key allowed to log in as root
+#   DEMO_SSH_HOST         server address
+#   DEMO_SSH_PORT         SSH port
+#   DEMO_SSH_KNOWN_HOSTS  optional: pinned host key line(s); without it the key is scanned (trust on first use)
+#   DEMO_DOMAIN           optional repository variable: the site's domain
+on:
+  push:
+    branches: [main, claude/admiring-faraday-9lepul]
+    paths: ["ui/**", "deploy/demo/**", ".github/workflows/demo.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-deploy
+  cancel-in-progress: false
+
+env:
+  DEMO_DOMAIN: ${{ vars.DEMO_DOMAIN || 'synkopa.vps3.simafri.cloud' }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: ui/pnpm-lock.yaml }
+      - run: pnpm --dir ui install --frozen-lockfile
+      - name: Build the demo
+        run: pnpm --dir ui build
+        env: { VITE_SYNKOPA_DEMO: "1" }
+      - name: SSH access
+        env:
+          KEY: ${{ secrets.DEMO_SSH_KEY }}
+          HOST: ${{ secrets.DEMO_SSH_HOST }}
+          PORT: ${{ secrets.DEMO_SSH_PORT }}
+          KNOWN: ${{ secrets.DEMO_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/demo && chmod 600 ~/.ssh/demo
+          if [ -n "$KNOWN" ]; then printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          else ssh-keyscan -p "$PORT" -t ed25519 "$HOST" > ~/.ssh/known_hosts; ssh-keygen -lf ~/.ssh/known_hosts; fi
+          printf 'Host demo\n  HostName %s\n  Port %s\n  User root\n  IdentityFile ~/.ssh/demo\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n' "$HOST" "$PORT" > ~/.ssh/config
+      - name: Prepare the server
+        run: |
+          scp -q deploy/demo/Caddyfile demo:/tmp/synkopa-demo.Caddyfile
+          scp -q deploy/demo/remote.sh demo:/tmp/synkopa-demo-remote.sh
+          ssh demo "bash /tmp/synkopa-demo-remote.sh setup '$DEMO_DOMAIN'"
+      - name: Upload and activate
+        run: |
+          rel="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::8}"
+          rsync -az --delete ui/dist/ "demo:/srv/synkopa-demo/releases/$rel/"
+          ssh demo "bash /tmp/synkopa-demo-remote.sh activate '$rel'"
+      - name: Check the live site
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS "https://$DEMO_DOMAIN/" | grep -q 'id="root"'; then echo "live: https://$DEMO_DOMAIN/"; exit 0; fi
+            sleep 10
+          done
+          echo "the site did not answer over HTTPS"; exit 1

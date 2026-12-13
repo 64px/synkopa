@@ -2811,6 +2811,14 @@ button.chip { color: var(--fg); }
 @keyframes ccharn-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .ccharn .dot { animation: none; } }
 
+/* ---- the public browser demo's notice (DemoBanner): one slim line above the toolbar, never in the app */
+.demobar { flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 10px; height: 26px; padding: 0 10px; background: var(--bg2); border-bottom: 1px solid var(--line2); font: 500 12px var(--sans); color: var(--fg); }
+.demobar .demotag { flex: none; padding: 1px 6px; border-radius: 4px; background: var(--blue); color: var(--bg1); font-weight: 700; letter-spacing: .06em; }
+.demobar .demotext { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the first-beat guide covers the window (position absolute, inset 0): it starts below the notice */
+.app:has(> .demobar) > .guide { top: 26px; }
+.demobar .demodl { flex: none; height: 20px; display: inline-flex; align-items: center; text-decoration: none; }
+
 .strip.dimmed .mixled { opacity: 1; }
 
 /* ---- strip sizes (Mixer title bar menu): compact strips shrink the knobs and leave the EQ out */
