@@ -4,6 +4,12 @@ What changed in each release of Synkopa (called WAVE up to 0.9.21). The newest v
 shown in the app after an update and is published as the release notes (see
 `docs/releasing.md`). Write for musicians: what you can do now, not how it works inside.
 
+## Unreleased
+
+### Fixed
+
+- On Linux, Windows plugins loaded through yabridge now take mouse clicks where the pointer is. Their editors used to react as if the pointer were lower by the height of the title bar, and further off after the window was moved.
+
 ## 0.9.56 — 2026-12-12
 
 ### Fixed
