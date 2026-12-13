@@ -221,17 +221,79 @@ fn worker(s: &Inner, w: usize) {
     }
 }
 
+/// The calling thread's MMCSS "Pro Audio" registration, undone when the guard drops.
+#[cfg(windows)]
+struct ProAudio(isize);
+
+#[cfg(windows)]
+#[link(name = "avrt")]
+extern "system" {
+    fn AvSetMmThreadCharacteristicsW(task: *const u16, index: *mut u32) -> isize;
+    fn AvSetMmThreadPriority(h: isize, priority: i32) -> i32;
+    fn AvRevertMmThreadCharacteristics(h: isize) -> i32;
+}
+
+#[cfg(windows)]
+impl Drop for ProAudio {
+    fn drop(&mut self) {
+        unsafe { AvRevertMmThreadCharacteristics(self.0) };
+    }
+}
+
+#[cfg(windows)]
+thread_local! {
+    /// Lives until the thread exits, so the registration is reverted on the thread that made it.
+    static PRO_AUDIO: std::cell::OnceCell<Option<ProAudio>> = const { std::cell::OnceCell::new() };
+}
+
+/// Registers the calling thread with MMCSS "Pro Audio" at high priority, once per thread, and
+/// returns whether it is registered. Call it from the audio callback itself: the first call on a
+/// thread goes to the MMCSS service, every later call is a thread-local read.
+#[cfg(windows)]
+pub fn pro_audio_thread() -> bool {
+    const fn wide<const N: usize>(s: &[u8; N]) -> [u16; N] {
+        let mut o = [0u16; N];
+        let mut i = 0;
+        while i < N {
+            o[i] = s[i] as u16;
+            i += 1;
+        }
+        o
+    }
+    const TASK: [u16; 10] = wide(b"Pro Audio\0");
+    // AVRT_PRIORITY_HIGH
+    const HIGH: i32 = 1;
+    PRO_AUDIO.with(|c| {
+        c.get_or_init(|| {
+            let mut index = 0u32;
+            let h = unsafe { AvSetMmThreadCharacteristicsW(TASK.as_ptr(), &mut index) };
+            (h != 0).then(|| {
+                unsafe { AvSetMmThreadPriority(h, HIGH) };
+                ProAudio(h)
+            })
+        })
+        .is_some()
+    })
+}
+
+/// Elsewhere than Windows there is no MMCSS: does nothing and returns false.
+#[cfg(not(windows))]
+pub fn pro_audio_thread() -> bool {
+    false
+}
+
 /// Audio workers run at the audio thread's priority: a worker preempted mid-job makes the
 /// callback wait for it.
 fn boost_priority() {
     #[cfg(windows)]
     unsafe {
-        // THREAD_PRIORITY_TIME_CRITICAL, as cpal sets for the WASAPI/ASIO callback thread
+        // THREAD_PRIORITY_TIME_CRITICAL, then MMCSS "Pro Audio" as the callback thread has
         extern "system" {
             fn GetCurrentThread() -> isize;
             fn SetThreadPriority(h: isize, p: i32) -> i32;
         }
         SetThreadPriority(GetCurrentThread(), 15);
+        pro_audio_thread();
     }
     // ALSA/JACK (rtkit) and CoreAudio callbacks run real-time: the workers ask for the same
     // class, or a worker preempted mid-job makes the callback wait past its deadline. Without
@@ -245,6 +307,29 @@ fn boost_priority() {
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicU32;
+
+    /// Needs the MMCSS service (Windows "Multimedia Class Scheduler") running.
+    /// `cargo test -p wave-engine --lib pro_audio -- --ignored`
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires the Windows MMCSS service"]
+    fn pro_audio_raises_thread_above_time_critical() {
+        extern "system" {
+            fn GetCurrentThread() -> isize;
+            fn GetThreadPriority(h: isize) -> i32;
+        }
+        // THREAD_PRIORITY_TIME_CRITICAL, the highest SetThreadPriority can give
+        const TIME_CRITICAL: i32 = 15;
+        std::thread::spawn(|| {
+            let before = unsafe { GetThreadPriority(GetCurrentThread()) };
+            assert_eq!(before, 0, "a new thread starts at THREAD_PRIORITY_NORMAL");
+            assert!(pro_audio_thread(), "MMCSS refused the Pro Audio registration");
+            let after = unsafe { GetThreadPriority(GetCurrentThread()) };
+            assert!(after > TIME_CRITICAL, "priority after registration: {after}");
+        })
+        .join()
+        .unwrap();
+    }
 
     #[test]
     fn every_index_runs_exactly_once() {

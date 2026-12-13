@@ -911,6 +911,10 @@ fn build_output(
             dev.build_output_stream(
                 *sc,
                 move |data: &mut [$t], info: &cpal::OutputCallbackInfo| {
+                    // cpal leaves the WASAPI callback thread at normal priority
+                    if cfg!(windows) && shared_clock {
+                        wave_engine::pool::pro_audio_thread();
+                    }
                     // after a crash the engine's state is unknown: silence until the audio
                     // thread reopens the stream with a fresh one
                     if crashed.load(Relaxed) {
@@ -1025,6 +1029,9 @@ fn build_input(
             dev.build_input_stream(
                 *sc,
                 move |data: &[$t], info: &cpal::InputCallbackInfo| {
+                    if capture.clock.wasapi {
+                        wave_engine::pool::pro_audio_thread();
+                    }
                     let ts = info.timestamp();
                     capture.clock.lat.store(frames_of(ts.callback.duration_since(ts.capture), rate), Relaxed);
                     let ns = ts.capture.as_nanos();
