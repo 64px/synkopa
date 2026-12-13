@@ -95,23 +95,43 @@ const FORCE_SHM: &str = "WEBKIT_DMABUF_RENDERER_FORCE_SHM";
 const AUTO_SHM: &str = "SYNKOPA_AUTO_WEBKIT_SHM";
 const RENDERER_OVERRIDES: [&str; 4] = [DISABLE_DMABUF, FORCE_SHM, "WEBKIT_FORCE_DMABUF_RENDERER", "WEBKIT_DISABLE_COMPOSITING_MODE"];
 
-/// Keep compositing with shared-memory transport on WebKitGTK 2.52 and later. This mode also
-/// needs synchronous overflow scrolling: otherwise the Playlist can show its new scroll
-/// position before its canvases catch up (#136, #160, #228).
-fn webkit_renderer_default(version: Option<&str>, has_override: bool) -> Option<&'static str> {
+/// The oldest WebKitGTK that gets shared-memory transport. 2.50 is the WebKitGTK of Ubuntu 22.04,
+/// the base the AppImage is built on and bundles: with a higher bar every AppImage user fell back
+/// to `DISABLE_DMABUF`, which turns accelerated compositing off and paints the whole window on
+/// the CPU (laggy where the system's own newer WebKitGTK, the `.deb`, was fine).
+const SHM_SINCE: (u32, u32) = (2, 50);
+
+/// Keep compositing with shared-memory transport on WebKitGTK [`SHM_SINCE`] and later. This mode
+/// also needs synchronous overflow scrolling: otherwise the Playlist can show its new scroll
+/// position before its canvases catch up (#136, #160, #228). Compositing needs the system's
+/// OpenGL ES library (`gles`): without it WebKit aborts at start (libepoxy), while CPU painting
+/// still works, so a system without it keeps the fallback.
+fn webkit_renderer_default(version: Option<&str>, has_override: bool, gles: bool) -> Option<&'static str> {
     if has_override {
         return None;
+    }
+    if !gles {
+        return Some(DISABLE_DMABUF);
     }
     let mut parts = version.unwrap_or_default().split('.');
     let major = parts.next().and_then(|part| part.parse::<u32>().ok());
     let minor = parts.next().and_then(|part| part.parse::<u32>().ok());
-    let supports_shm = major.zip(minor).is_some_and(|version| version >= (2, 52));
+    let supports_shm = major.zip(minor).is_some_and(|version| version >= SHM_SINCE);
     Some(if supports_shm { FORCE_SHM } else { DISABLE_DMABUF })
 }
 
 fn renderer_restart_policy(inherited_auto_shm: bool, is_set: impl Fn(&str) -> bool) -> (bool, bool) {
     let has_override = RENDERER_OVERRIDES.iter().any(|&name| is_set(name) && !(name == FORCE_SHM && inherited_auto_shm));
     (has_override, inherited_auto_shm && !has_override)
+}
+
+/// Whether the OpenGL ES library WebKit composites with can be loaded. The AppImage does not
+/// bundle it, and some distributions package it separately (Fedora `libglvnd-gles`, openSUSE
+/// `libGLESv2-2`).
+fn gles_available() -> bool {
+    // SAFETY: loading libGLESv2 (libglvnd's dispatcher or Mesa's) runs no initialisation that
+    // needs anything from us; it is unloaded again when the handle drops.
+    unsafe { libloading::Library::new("libGLESv2.so.2") }.is_ok()
 }
 
 /// Pick a transport before GTK or any other thread starts. On Linux Tauri queries the linked
@@ -124,7 +144,7 @@ pub fn webkit_renderer() -> bool {
         return true;
     }
     let version = tauri::webview_version().ok();
-    if let Some(name) = webkit_renderer_default(version.as_deref(), has_override) {
+    if let Some(name) = webkit_renderer_default(version.as_deref(), has_override, gles_available()) {
         std::env::set_var(name, "1");
         if name == FORCE_SHM {
             // Tauri restarts inherit our environment. Keep the overflow policy paired with SHM.
@@ -194,17 +214,40 @@ mod tests {
 
     #[test]
     fn new_webkit_uses_shared_memory_and_old_webkit_keeps_the_fallback() {
-        assert_eq!(webkit_renderer_default(Some("2.52.0"), false), Some(FORCE_SHM));
-        assert_eq!(webkit_renderer_default(Some("2.54.1"), false), Some(FORCE_SHM));
-        for version in [Some("2.50.9"), Some("unknown"), None] {
-            assert_eq!(webkit_renderer_default(version, false), Some(DISABLE_DMABUF));
+        // 2.50.4 is what the AppImage bundles (Ubuntu 22.04); 2.52.6 is Ubuntu 24.04's
+        for version in ["2.50.0", "2.50.4", "2.52.6", "2.54.1", "3.0.0"] {
+            assert_eq!(webkit_renderer_default(Some(version), false, true), Some(FORCE_SHM), "{version}");
+        }
+        for version in [Some("2.48.7"), Some("2.44.0"), Some("unknown"), None] {
+            assert_eq!(webkit_renderer_default(version, false, true), Some(DISABLE_DMABUF));
         }
     }
 
     #[test]
+    fn without_opengl_es_webkit_paints_on_the_cpu_instead_of_aborting() {
+        for version in [Some("2.50.4"), Some("2.52.6"), None] {
+            assert_eq!(webkit_renderer_default(version, false, false), Some(DISABLE_DMABUF));
+        }
+        assert_eq!(webkit_renderer_default(Some("2.50.4"), true, false), None, "explicit settings still win");
+    }
+
+    /// CI runs this on the system the AppImage is built on (`SYNKOPA_BUNDLED_WEBKIT` from
+    /// `pkg-config --modversion webkit2gtk-4.1`): the WebKitGTK the AppImage ships must get the
+    /// shared-memory renderer, or every AppImage user is back on CPU painting.
+    #[test]
+    fn the_bundled_webkit_gets_shared_memory() {
+        let Ok(version) = std::env::var("SYNKOPA_BUNDLED_WEBKIT") else { return };
+        assert_eq!(
+            webkit_renderer_default(Some(version.trim()), false, true),
+            Some(FORCE_SHM),
+            "WebKitGTK {version} on the AppImage's build system would paint on the CPU"
+        );
+    }
+
+    #[test]
     fn explicit_renderer_settings_take_precedence_at_every_version() {
-        for version in [Some("2.52.6"), Some("2.50.9"), None] {
-            assert_eq!(webkit_renderer_default(version, true), None);
+        for version in [Some("2.52.6"), Some("2.50.4"), Some("2.48.7"), None] {
+            assert_eq!(webkit_renderer_default(version, true, true), None);
         }
     }
 
