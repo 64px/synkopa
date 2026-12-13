@@ -449,6 +449,9 @@ export interface Backend {
   exportVideo(opts: ExportVideoOptions): Promise<ExportVideoResult>;
   /** Pick an image (PNG/JPEG) for the video export's cover art; `null` when dismissed. */
   pickCoverArt(): Promise<string | null>;
+  /** A small JPEG data URL of a cover image for the export dialog; rejects (with the reason)
+   *  an image the MP3 export could not embed. */
+  coverThumb(path: string): Promise<string>;
   /** Abort an in-flight `exportAudio` / `exportStems` / `exportVideo` before a file is finished. */
   exportCancel(): Promise<void>;
   /** Installed effects of every hosted format (VST3; LV2 on Linux). A cold `rescan` is slow. */
@@ -855,6 +858,7 @@ export function tauriBackend(): Backend {
     exportStems: opts => invoke('export_stems', { ...opts }),
     exportVideo: opts => invoke('export_video', { ...opts }),
     pickCoverArt: () => invoke('pick_cover_art'),
+    coverThumb: path => invoke('cover_thumb', { path }),
     exportCancel: () => invoke('export_cancel'),
     pluginThumbnail: (path, cid) => invoke('plugin_thumbnail', { path, cid }),
     pluginSearchFolders: (path, remove) => invoke('plugin_search_folders', { path: path ?? null, remove: remove ?? false }),
