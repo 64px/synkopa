@@ -45,6 +45,8 @@ Get the package for your system from the [latest release](https://github.com/mis
 > [!NOTE]
 > **First launch.** The macOS build is not notarized yet: open it once, then allow it in System Settings → Privacy & Security → **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/Synkopa.app`. The AppImage needs `chmod +x`. If Windows SmartScreen appears, choose **More info → Run anyway**.
 
+NixOS: a community-maintained, unofficial flake, [alfredricker/synkopa-flake](https://github.com/alfredricker/synkopa-flake), tracks releases daily.
+
 A finished song ships with the app (**File → Open demo project**), so you can press Space before you write a note. The [user guide](https://miskibin.github.io/synkopa/docs/) covers setup, recording and sharing projects.
 
 <details>
